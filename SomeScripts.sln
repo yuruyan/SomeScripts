@@ -44,6 +44,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "HtmlToMarkdown", "HtmlToMar
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SetIPAddress", "SetIPAddress\SetIPAddress.csproj", "{077298D2-7C61-4817-BB58-6AFDCEAC7491}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "NTFSAuthCheckService", "NTFSAuthCheckService\NTFSAuthCheckService.csproj", "{B387797B-F4C7-4CC5-8A95-E7B55FAA484D}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -196,6 +198,14 @@ Global
 		{077298D2-7C61-4817-BB58-6AFDCEAC7491}.Release|Any CPU.Build.0 = Release|Any CPU
 		{077298D2-7C61-4817-BB58-6AFDCEAC7491}.Release|x64.ActiveCfg = Release|Any CPU
 		{077298D2-7C61-4817-BB58-6AFDCEAC7491}.Release|x64.Build.0 = Release|Any CPU
+		{B387797B-F4C7-4CC5-8A95-E7B55FAA484D}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{B387797B-F4C7-4CC5-8A95-E7B55FAA484D}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{B387797B-F4C7-4CC5-8A95-E7B55FAA484D}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{B387797B-F4C7-4CC5-8A95-E7B55FAA484D}.Debug|x64.Build.0 = Debug|Any CPU
+		{B387797B-F4C7-4CC5-8A95-E7B55FAA484D}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{B387797B-F4C7-4CC5-8A95-E7B55FAA484D}.Release|Any CPU.Build.0 = Release|Any CPU
+		{B387797B-F4C7-4CC5-8A95-E7B55FAA484D}.Release|x64.ActiveCfg = Release|Any CPU
+		{B387797B-F4C7-4CC5-8A95-E7B55FAA484D}.Release|x64.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
