@@ -1,4 +1,5 @@
 ﻿using CommonTools.Utils;
+using Microsoft.Extensions.Logging;
 using System.Text.Json;
 
 namespace DirectoryComparison;
@@ -30,7 +31,7 @@ internal static class Service {
     public static void CompareDirectories(string dir1DataPath, string dir2DataPath) {
         var dir1 = JsonSerializer.Deserialize(File.ReadAllText(dir1DataPath), SourceGenerationContext.Default.DirectoryItem)!;
         var dir2 = JsonSerializer.Deserialize(File.ReadAllText(dir2DataPath), SourceGenerationContext.Default.DirectoryItem)!;
-        CompareDirectories(dir1, dir2, Path.GetDirectoryName(dir1.Name)!, Path.GetDirectoryName(dir2.Name)!);
+        CompareDirectories(dir1, dir2, dir1.Name, dir2.Name);
 
         #region Print Result
         DeletedFiles.Sort();
@@ -57,82 +58,70 @@ internal static class Service {
     /// </summary>
     /// <param name="dir1"></param>
     /// <param name="dir2"></param>
-    /// <param name="dir1Root">dir1 父目录</param>
-    /// <param name="dir2Root">dir2 父目录</param>
+    /// <param name="dir1Root">dir1 路径</param>
+    /// <param name="dir2Root">dir2 路径</param>
     private static void CompareDirectories(DirectoryItem dir1, DirectoryItem dir2, string dir1Root, string dir2Root) {
-        var subDir1Root = Path.Combine(dir1Root, dir1.Name);
-        var subDir2Root = Path.Combine(dir2Root, dir2.Name);
-        // 文件夹名称不一致
-        if (!dir1.Name.Equals(dir2.Name, StringComparison.InvariantCultureIgnoreCase)) {
-            DeletedDirectories.Add(subDir1Root);
-            NewDirectories.Add(subDir2Root);
-            return;
-        }
-
         #region 比对文件
-        var dir1LowercaseFiles = dir1.Files.Select(item => item.Name.ToLowerInvariant()).ToHashSet();
-        var dir2LowercaseFiles = dir2.Files.Select(item => item.Name.ToLowerInvariant()).ToHashSet();
-        // 删除的文件
-        dir1.Files
-            .Where(item => !dir2LowercaseFiles.Contains(item.Name.ToLowerInvariant()))
-            .Select(item => Path.Combine(subDir1Root, item.Name))
-            .ForEach(DeletedFiles.Add);
-        // 新增的文件
-        dir2.Files
-            .Where(item => !dir1LowercaseFiles.Contains(item.Name.ToLowerInvariant()))
-            .Select(item => Path.Combine(subDir2Root, item.Name))
-            .ForEach(NewFiles.Add);
-        // 修改的文件
-        CompareFilesWithSameName(
-            dir1LowercaseFiles
-            .Where(dir2LowercaseFiles.Contains)
-            .Select(item => (
-                dir1.Files.First(f => string.Equals(f.Name, item, StringComparison.InvariantCultureIgnoreCase)),
-                dir2.Files.First(f => string.Equals(f.Name, item, StringComparison.InvariantCultureIgnoreCase))
-            ))
-        )
-            .Select(item => Path.Combine(subDir2Root, item))
-            .ForEach(ModifiedFiles.Add);
+        var dir1Files = GetItemMap(dir1.Files);
+        var dir2Files = GetItemMap(dir2.Files);
+        foreach (var file in dir1.Files) {
+            // 删除的文件
+            if (!dir2Files.TryGetValue(file.Name, out var file2)) {
+                DeletedFiles.Add(Path.Combine(dir1Root, file.Name));
+            }
+            // 修改的文件
+            else if (file.ModifyTime != file2.ModifyTime) {
+                ModifiedFiles.Add(Path.Combine(dir2Root, file2.Name));
+            }
+        }
+        foreach (var file in dir2.Files) {
+            // 新增的文件
+            if (!dir1Files.ContainsKey(file.Name)) {
+                NewFiles.Add(Path.Combine(dir2Root, file.Name));
+            }
+        }
         #endregion
 
         #region 比对文件夹
-        var subDir1LowercaseDirs = dir1.Directories.Select(item => item.Name.ToLowerInvariant()).ToHashSet();
-        var subDir2LowercaseDirs = dir2.Directories.Select(item => item.Name.ToLowerInvariant()).ToHashSet();
+        var dir1Directories = GetItemMap(dir1.Directories);
+        var dir2Directories = GetItemMap(dir2.Directories);
         // 删除的文件夹
-        dir1.Directories
-            .Where(item => !subDir2LowercaseDirs.Contains(item.Name.ToLowerInvariant()))
-            .Select(item => Path.Combine(subDir1Root, item.Name))
-            .ForEach(DeletedDirectories.Add);
-        // 新增的文件夹
-        dir2.Directories
-            .Where(item => !subDir1LowercaseDirs.Contains(item.Name.ToLowerInvariant()))
-            .Select(item => Path.Combine(subDir2Root, item.Name))
-            .ForEach(NewDirectories.Add);
-        // 递归比对相同文件夹
-        foreach (var dir in dir2.Directories) {
-            if (!subDir1LowercaseDirs.Contains(dir.Name.ToLowerInvariant())) {
-                continue;
+        foreach (var directory in dir1.Directories) {
+            if (!dir2Directories.ContainsKey(directory.Name)) {
+                DeletedDirectories.Add(Path.Combine(dir1Root, directory.Name));
             }
-            CompareDirectories(
-                dir1.Directories.First(item => item.Name.Equals(dir.Name, StringComparison.InvariantCultureIgnoreCase)),
-                dir,
-                subDir1Root,
-                subDir2Root
-            );
+        }
+        // 新增的文件夹
+        foreach (var directory in dir2.Directories) {
+            if (!dir1Directories.ContainsKey(directory.Name)) {
+                NewDirectories.Add(Path.Combine(dir2Root, directory.Name));
+            }
+        }
+        // 递归比对相同文件夹
+        foreach (var directory in dir2.Directories) {
+            if (dir1Directories.TryGetValue(directory.Name, out var dir1Directory)) {
+                CompareDirectories(
+                    dir1Directory,
+                    directory,
+                    Path.Combine(dir1Root, dir1Directory.Name),
+                    Path.Combine(dir2Root, directory.Name)
+                );
+            }
         }
         #endregion
     }
 
     /// <summary>
-    /// 对比相同名称的文件
+    /// 按名称（忽略大小写）建立索引
     /// </summary>
-    /// <param name="sameNameFiles"></param>
+    /// <param name="items"></param>
     /// <returns></returns>
-    /// <remarks>只要修改时间不一样，就认定为已修改</remarks>
-    private static IEnumerable<string> CompareFilesWithSameName(IEnumerable<(FileItem, FileItem)> sameNameFiles) {
-        return sameNameFiles
-            .Where(item => item.Item1.ModifyTime != item.Item2.ModifyTime)
-            .Select(item => item.Item2.Name);
+    private static Dictionary<string, T> GetItemMap<T>(IEnumerable<T> items) where T : CommonItem {
+        var map = new Dictionary<string, T>(StringComparer.OrdinalIgnoreCase);
+        foreach (var item in items) {
+            map[item.Name] = item;
+        }
+        return map;
     }
 
     /// <summary>
@@ -140,12 +129,32 @@ internal static class Service {
     /// </summary>
     /// <param name="directory"></param>
     /// <returns></returns>
+    /// <remarks>重解析点（符号链接、junction）只记录目录本身，不递归，避免目录环导致无限递归</remarks>
     private static DirectoryItem GetDirectoryStructure(string directory) {
-        return new DirectoryItem(Path.GetFileName(directory)) {
-            Files = Directory.GetFiles(directory).Select(
-                item => new FileItem(Path.GetFileName(item), new FileInfo(item).LastWriteTime)
-            ).ToList(),
-            Directories = Directory.GetDirectories(directory).Select(GetDirectoryStructure).ToList()
-        };
+        var item = new DirectoryItem(Path.GetFileName(directory));
+        var directoryInfo = new DirectoryInfo(directory);
+
+        try {
+            item.Files = directoryInfo.EnumerateFiles()
+                .Select(file => new FileItem(file.Name, file.LastWriteTime))
+                .ToList();
+        } catch (Exception error) when (error is UnauthorizedAccessException or IOException) {
+            // 无权限访问时保留目录条目，记录警告后继续
+            SharedLogging.Logger.LogWarning(error, "Failed to read files in directory '{Directory}'", directory);
+        }
+
+        try {
+            foreach (var subDirectory in directoryInfo.EnumerateDirectories()) {
+                item.Directories.Add(
+                    (subDirectory.Attributes & FileAttributes.ReparsePoint) != 0
+                        ? new DirectoryItem(subDirectory.Name)
+                        : GetDirectoryStructure(subDirectory.FullName)
+                );
+            }
+        } catch (Exception error) when (error is UnauthorizedAccessException or IOException) {
+            SharedLogging.Logger.LogWarning(error, "Failed to read subdirectories in directory '{Directory}'", directory);
+        }
+
+        return item;
     }
 }
