@@ -15,18 +15,23 @@ public static class Tools {
         return tcpConnections.Any(t => t.Port == port);
     }
 
-    public static List<string> GetProcessNames() {
-        var processes = Process.GetProcesses();
-        var filepaths = new List<string>();
-        foreach (var process in processes) {
-            try {
-                var filename = process.MainModule?.FileName;
-                if (!string.IsNullOrEmpty(filename)) {
-                    filepaths.Add(filename);
+    public static (HashSet<string> Paths, HashSet<string> Names) GetRunningProcesses() {
+        var paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var process in Process.GetProcesses()) {
+            using (process) {
+                if (!string.IsNullOrEmpty(process.ProcessName)) {
+                    names.Add(process.ProcessName);
                 }
-            } catch { }
+                try {
+                    var filename = process.MainModule?.FileName;
+                    if (!string.IsNullOrEmpty(filename)) {
+                        paths.Add(filename);
+                    }
+                } catch { }
+            }
         }
-        return filepaths;
+        return (paths, names);
     }
 }
 
