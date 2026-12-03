@@ -1,0 +1,10 @@
+@NTFSAuthCheckService_HostAddress = http://localhost:5176
+
+### 检查读取权限
+POST {{NTFSAuthCheckService_HostAddress}}/api/access/check
+Content-Type: application/json
+
+{
+  "path": "\\\\cst.com\\file\\IT\\password.xlsx",
+  "user": "cst\\cstadmin"
+}
