@@ -107,22 +107,35 @@ static Task StartAppAsync(ServerInfo serverInfo, ConcurrentDictionary<int, DateT
     return Task.Factory.StartNew(state => {
         var info = (ServerInfo)state!;
         try {
-            var startInfo = new ProcessStartInfo {
-                FileName = info.Path,
-                WorkingDirectory = string.IsNullOrEmpty(info.WorkingDirectory) ? Path.GetDirectoryName(info.Path) : info.WorkingDirectory,
-                Arguments = info.Args,
-                CreateNoWindow = !info.ShowWindow,
-                UseShellExecute = info.ShowWindow,
-            };
-            // UseShellExecute = true 时无法传环境变量，改走 CreateProcess 直传，
-            // 避免生成临时 bat 带来的 GBK 乱码、cmd 转义与行尾问题
-            if (info.EnvironmentVariables != null && info.EnvironmentVariables.Count > 0) {
-                startInfo.UseShellExecute = false;
-                foreach (var env in info.EnvironmentVariables) {
-                    startInfo.Environment[env.Key] = env.Value;
+            var workingDirectory = string.IsNullOrEmpty(info.WorkingDirectory) ? Path.GetDirectoryName(info.Path) : info.WorkingDirectory;
+            if (!string.IsNullOrEmpty(info.UserName)) {
+                Tools.StartProcessAsUser(
+                    info.UserName,
+                    info.Password,
+                    info.Path,
+                    workingDirectory!,
+                    info.Args,
+                    info.ShowWindow,
+                    info.EnvironmentVariables ?? []
+                );
+            } else {
+                var startInfo = new ProcessStartInfo {
+                    FileName = info.Path,
+                    WorkingDirectory = workingDirectory,
+                    Arguments = info.Args,
+                    CreateNoWindow = !info.ShowWindow,
+                    UseShellExecute = info.ShowWindow,
+                };
+                // UseShellExecute = true 时无法传环境变量，改走 CreateProcess 直传，
+                // 避免生成临时 bat 带来的 GBK 乱码、cmd 转义与行尾问题
+                if (info.EnvironmentVariables != null && info.EnvironmentVariables.Count > 0) {
+                    startInfo.UseShellExecute = false;
+                    foreach (var env in info.EnvironmentVariables) {
+                        startInfo.Environment[env.Key] = env.Value;
+                    }
                 }
+                Process.Start(startInfo);
             }
-            Process.Start(startInfo);
             AppStartTimeDict[info.GetCode()] = DateTime.Now;
             Console.WriteLine($"{DateTime.Now} Started {info.Path} with args {info.Args}");
         } catch (Exception e) {
